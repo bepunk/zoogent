@@ -21,7 +21,7 @@ function req(path: string, options?: RequestInit & { apiKey?: string }) {
 }
 
 describe('API Key Auth', () => {
-  it('rejects requests with no API key (non-localhost)', async () => {
+  it('rejects requests with no API key', async () => {
     const res = await app.request('/api/teams', {
       headers: { 'Host': 'remote.example.com' },
     });

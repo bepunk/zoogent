@@ -1,8 +1,11 @@
+name: zoogent
+
 services:
   zoogent:
     build: .
     ports:
-      - "${PORT:-3200}:3200"
+      # Loopback only: put a reverse proxy with HTTPS in front for remote access
+      - "127.0.0.1:${PORT:-3200}:3200"
     volumes:
       - zoogent-data:/app/data
     environment:

@@ -80,6 +80,8 @@ claude mcp add zoogent -s project -- npx zoogent mcp
 
 Claude Code auto-discovers the local server. Ask Claude to create a team and design your agents.
 
+No API key is needed here: the server writes a token to `data/.local-token` on every start, and the MCP server reads it. For this to work, `zoogent mcp` must run from the same project directory (or with the same `DATA_DIR`) as the server.
+
 #### Remote server
 
 Deploy ZooGent to a server (see [Deployment](#deployment)). Open the web UI, create an account, go to Settings > generate an API key.
@@ -211,6 +213,8 @@ cd my-agents
 npx zoogent start -d
 ```
 
+The server listens on all interfaces. Keep port 3200 closed in the firewall and let a reverse proxy (nginx, Caddy) with HTTPS forward to it.
+
 ### Docker / Dokploy / Railway
 
 No repository needed. Paste this compose into your hosting platform (Dokploy, Railway, etc.) and deploy.
@@ -220,7 +224,7 @@ services:
   app:
     image: node:24-slim
     working_dir: /app
-    command: sh -c "npm install zoogent@0.4.2 @anthropic-ai/sdk && npx zoogent init && npx zoogent start"
+    command: sh -c "npm install zoogent@0.4.17 @anthropic-ai/sdk && npx zoogent init && npx zoogent start"
     expose:
       - "3200"
     environment:
@@ -238,7 +242,13 @@ volumes:
 
 Set `BETTER_AUTH_SECRET` (generate: `openssl rand -hex 32`) and `BETTER_AUTH_URL` (your public URL) in the platform's environment settings.
 
-To upgrade ZooGent: change `zoogent@0.4.2` to the new version and redeploy.
+To upgrade ZooGent: change `zoogent@0.4.17` to the new version and redeploy.
+
+### Upgrading to 0.4.17 (security fix)
+
+Versions 0.1.0 to 0.4.16 let anyone who can reach the port skip authentication by sending `Host: localhost`. Upgrade as soon as you can.
+
+There is no localhost bypass any more. The local MCP server and spawned agents get a token automatically. Your own scripts that call the API on `localhost` without a key now get 401: create a key in Settings and send it as `Authorization: Bearer zg_...`.
 
 ### Required Environment Variables
 
@@ -307,7 +317,7 @@ the same MCP calls work against `ZOOGENT_URL` without any deployment step for th
 | `ZOOGENT_AGENT_MODEL` | AI model |
 | `ZOOGENT_RUN_ID` | Current run ID |
 | `ZOOGENT_TEAM_ID` | Team ID |
-| `ZOOGENT_API_KEY` | API key (from Settings) |
+| `ZOOGENT_API_KEY` | API key from Settings, or the local token if no key exists |
 | `ZOOGENT_AGENT_SKILLS` | Required skills content |
 | `ZOOGENT_INTEGRATIONS` | Agent integrations (JSON) |
 | `INTEGRATION_{NAME}_{FIELD}` | Individual integration credentials |
@@ -331,7 +341,9 @@ the same MCP calls work against `ZOOGENT_URL` without any deployment step for th
 - Agent env vars encrypted at rest (AES-256-GCM)
 - Per-team settings (API keys) encrypted in database
 - API keys managed in Settings UI (multiple named keys, stored in DB)
-- Unified auth: localhost bypass + API key (from DB) + session cookie
+- Unified auth on every API route: API key (from DB), local token, or session cookie. Requests from localhost are not trusted by default
+- Local token: random on every start, stored in `data/.local-token` with mode 0600
+- Report a vulnerability: see [SECURITY.md](SECURITY.md)
 - Path traversal protection on skill paths
 - Log sanitization (strips API keys from stdout/stderr)
 - First user = owner, registration closed after setup

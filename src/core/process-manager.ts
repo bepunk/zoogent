@@ -13,6 +13,7 @@ import { getZoogentRoot } from '../lib/agent-bundler.js';
 import { dirname, resolve } from 'node:path';
 import { delimiter } from 'node:path';
 import { config } from '../lib/config.js';
+import { getLocalToken } from '../lib/local-token.js';
 
 const MAX_LOG_BYTES = 50 * 1024; // 50KB
 
@@ -239,7 +240,7 @@ export async function startAgent(
     ZOOGENT_AGENT_GOAL: agent.goal || '',
     ZOOGENT_AGENT_MODEL: agent.model || '',
     ZOOGENT_RUN_ID: String(run.id),
-    ZOOGENT_API_KEY: db.select().from(apiKeys).limit(1).get()?.key || '',
+    ZOOGENT_API_KEY: db.select().from(apiKeys).limit(1).get()?.key || getLocalToken(),
     ZOOGENT_SKILLS_DIR: process.env.SKILLS_DIR || resolve(process.cwd(), 'data/skills'),
     ZOOGENT_TEAM_ID: agent.teamId,
     ANTHROPIC_API_KEY: anthropicKey,

@@ -1,27 +1,27 @@
 import type { Context, Next } from 'hono';
 import { getAuth } from './auth.js';
 import { timeSafeCompare } from './crypto.js';
+import { getLocalToken } from './local-token.js';
 import { getDb } from '../db/index.js';
 import { apiKeys } from '../db/schema.js';
 
 /**
  * Unified auth middleware.
- * - localhost requests (127.0.0.1 / ::1) → pass through (MCP)
+ * - Local token in Authorization header → local MCP and spawned agents (see local-token.ts)
  * - API key in Authorization header → validate against api_keys table
  * - Session cookie → validate via Better Auth
+ *
+ * There is no bypass for "localhost" requests: the Host header is client-controlled.
  */
 export async function unifiedAuth(c: Context, next: Next) {
-  // Localhost bypass (MCP process on same machine)
-  const host = c.req.header('host') || '';
-  const isLocalhost = host.startsWith('127.0.0.1') || host.startsWith('localhost') || host.startsWith('[::1]');
-  if (isLocalhost) {
-    return next();
-  }
-
-  // API key auth (agents, remote MCP)
+  // Token auth (local MCP, agents, remote MCP)
   const authHeader = c.req.header('Authorization');
   if (authHeader?.startsWith('Bearer ')) {
     const provided = authHeader.slice(7);
+    if (timeSafeCompare(provided, getLocalToken())) {
+      return next();
+    }
+
     const db = getDb();
     const keys = db.select().from(apiKeys).all();
 

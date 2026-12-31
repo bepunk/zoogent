@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { isLoopbackUrl, readLocalToken } from './lib/local-token.js';
 
 // ─── HTTP Client ─────────────────────────────────────────────────────────────
 
@@ -8,12 +9,19 @@ const BASE = process.env.ZOOGENT_URL || `http://127.0.0.1:${process.env.PORT || 
 const API_KEY = process.env.ZOOGENT_API_KEY || '';
 const IS_REMOTE = !!process.env.ZOOGENT_URL;
 
+// Read per request: the server creates a new local token on every start.
+function getBearer(): string {
+  if (API_KEY) return API_KEY;
+  return isLoopbackUrl(BASE) ? readLocalToken() : '';
+}
+
 async function api<T = any>(path: string, options?: RequestInit): Promise<{ data: T; ok: boolean; status: number }> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...((options?.headers as Record<string, string>) || {}),
   };
-  if (API_KEY) headers['Authorization'] = `Bearer ${API_KEY}`;
+  const bearer = getBearer();
+  if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
 
   const res = await fetch(`${BASE}${path}`, { ...options, headers });
   const data = await res.json().catch(() => ({})) as T;
@@ -107,7 +115,16 @@ Run: npx zoogent start
 Keep it running in a separate terminal. Once started, call get_started again.`);
   }
 
-  const { data: teamsList } = await api<any[]>('/api/teams');
+  const { data: teamsList, status } = await api<any[]>('/api/teams');
+  if (status === 401) {
+    return text(`ZooGent at ${BASE} is running but refused access (401).
+
+${API_KEY
+      ? 'ZOOGENT_API_KEY in your MCP config is not valid for this server. Generate a new key in Settings and update the config.'
+      : IS_REMOTE
+        ? 'Generate an API key in Settings and set ZOOGENT_API_KEY in your MCP config.'
+        : `No valid local token found in ${process.env.DATA_DIR || './data'}/.local-token. Run the MCP server from the project directory of the running ZooGent, or generate an API key in Settings and set ZOOGENT_API_KEY in your MCP config.`}`);
+  }
   const teams = Array.isArray(teamsList) ? teamsList : [];
 
   const connInfo = IS_REMOTE ? `Connected to REMOTE server: ${BASE}` : `Connected to LOCAL server: ${BASE}`;

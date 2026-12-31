@@ -118,6 +118,7 @@ export function timeSafeCompare(a: string, b: string): boolean {
 // ─── Log Sanitization ───────────────────────────────────────────────────────────
 
 const SECRET_PATTERNS = [
+  /zg_(?:local_)?[0-9a-f]{48,64}/g,         // ZooGent API key / local token
   /sk-ant-api[0-9A-Za-z_-]{20,}/g,         // Anthropic API key
   /sk-[a-zA-Z0-9]{20,}/g,                   // OpenAI-style key
   /ghp_[a-zA-Z0-9]{36}/g,                   // GitHub personal token

@@ -79,7 +79,8 @@ src/
     teams.tsx           - Teams list page
     + login, setup, tasks, costs, memory, team-knowledge, members
   lib/
-    auth-middleware.ts  - Unified auth (localhost bypass + API key from DB + session)
+    auth-middleware.ts  - Unified auth (local token + API key from DB + session)
+    local-token.ts      - Per-start token in DATA_DIR/.local-token for local MCP and agents without an API key
     integrations.ts     - Provider registry (UI hints for integration forms)
     team-utils.ts       - Shared helpers (getTeamAgentIds, agentBelongsToTeam)
     config.ts           - Centralized env defaults (dataDir, port, skillsDir)
@@ -173,7 +174,9 @@ zoogent mcp            # Start MCP server (stdio)
 
 ### Auth (`lib/auth-middleware.ts`)
 - Unified middleware `unifiedAuth` on all API routes
-- Priority: localhost bypass → Bearer API key (checked against `api_keys` table) → session cookie
+- Priority: Bearer local token → Bearer API key (checked against `api_keys` table) → session cookie
+- **Never trust a request because it looks local.** The `Host` header is client-controlled (this was the 0.1.0–0.4.16 auth bypass), and behind a reverse proxy every socket address is local. Local processes prove access to `DATA_DIR` with the local token.
+- Local token: new on every start, written to `DATA_DIR/.local-token` (0600) after the port is bound, removed on shutdown. `mcp.ts` reads it per request and sends it only to loopback URLs
 - API keys stored in `api_keys` table, not env vars — no `ZOOGENT_API_KEY` in .env needed
 - **Never use `use('*', unifiedAuth)` on sub-routers mounted at `/`** — blocks all routes on remote servers
 - Team-scoped routes use team middleware in index.ts that validates teamId and sets it in context
@@ -189,7 +192,7 @@ zoogent mcp            # Start MCP server (stdio)
 - Rewake on pending tasks: `wakeOnAssignment` is level-triggered. An `assignment` wake that arrives while the agent is already running is queued in `pendingWakes` (in-memory `Set`). After the run exits and the run record is updated, `maybeRewake` re-fires `startAgent('assignment')` iff (a) a wake was queued, AND (b) at least one task with `status='pending'` still exists for the agent. Crash-loop guard: a fast non-success exit (<2s, status `error`/`timeout`) skips the rewake. Early-return paths (agent missing/disabled, bundle error, no command, over budget, materialize failure) discard queued wakes without retrying — those failures are persistent.
 - Budget check: per-agent (`budgetMonthlyCents`) then per-team (`teams.budgetMonthlyCents`)
 - `ANTHROPIC_API_KEY` injected from `team_settings` (falls back to process.env)
-- `ZOOGENT_API_KEY` injected from `api_keys` table (first available key)
+- `ZOOGENT_API_KEY` injected from `api_keys` table (first available key), or the local token if there is none
 - `ZOOGENT_TEAM_ID` injected into agent env
 - `ZOOGENT_SHARED_DIR` injected → `{dataDir}/teams/{teamId}/shared/` (created on spawn if missing)
 - Agent integrations injected: `INTEGRATION_{NAME}_{FIELD}` + `ZOOGENT_INTEGRATIONS` JSON
@@ -300,7 +303,7 @@ heartbeat
 - Settings: AES-256-GCM encrypted values in DB (global + team)
 - `encrypt()`/`decrypt()` functions for individual strings (used by team_settings)
 - API keys: stored in `api_keys` table, managed via Settings UI (not env vars)
-- Unified auth: localhost bypass + API key from DB (constant-time compare) + session
+- Unified auth: local token + API key from DB (constant-time compare) + session. No localhost bypass
 - Path traversal protection on skill paths
 - Log sanitization: strips API key patterns + agent env values
 - SQLite PRAGMAs: WAL, synchronous=NORMAL, cache_size=8MB, busy_timeout=5s, foreign_keys=ON

@@ -326,6 +326,9 @@ apiLlmsRoutes.get('/llms-full.txt', (c) => {
 Dashboard routes: session cookie (Better Auth, email+password)
 Agent routes: Bearer token (ZOOGENT_API_KEY)
   Header: Authorization: Bearer <ZOOGENT_API_KEY>
+Local MCP server: Bearer token from DATA_DIR/.local-token (new on every server start, read automatically)
+
+There is no localhost bypass: requests to localhost without a key, token or session get 401.
 
 ## Teams
 
@@ -570,7 +573,7 @@ ZOOGENT_AGENT_ID        - Agent's ID
 ZOOGENT_AGENT_GOAL      - Agent's permanent goal/mission statement
 ZOOGENT_AGENT_MODEL     - Agent's configured AI model
 ZOOGENT_RUN_ID          - Current run ID (integer)
-ZOOGENT_API_KEY         - API key for reporting back to ZooGent
+ZOOGENT_API_KEY         - API key for reporting back to ZooGent (the local token if no key exists)
 ZOOGENT_MEMORIES        - JSON array of agent's memories, ranked by importance
                           Format: [{ content, importance, tags, source, createdAt }]
 ZOOGENT_AGENT_SKILLS    - Concatenated content of all required skills (frontmatter stripped)
@@ -1342,7 +1345,7 @@ volumes:
   zoogent-data:
 \`\`\`
 
-Replace VERSION with the current ZooGent version (e.g. zoogent@0.4.2).
+Replace VERSION with the current ZooGent version (e.g. zoogent@0.4.17).
 To upgrade: change the version number and redeploy — the container recreates and reinstalls.
 
 ### Required env vars for the hosting platform
@@ -1383,6 +1386,7 @@ Two ways to provide API keys to agents:
 2. Missing BETTER_AUTH_URL → auth works on localhost but fails on remote domain
 3. Missing API keys in compose → agents can't call LLMs (silent fail, safeCall catches errors)
 4. Using environment: without \${VAR} → hosting platform can't inject values
+5. Publishing port 3200 to the internet → keep it behind the platform's proxy (expose, not ports)
 
 ## Example Team Patterns
 

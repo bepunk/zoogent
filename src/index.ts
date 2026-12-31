@@ -23,6 +23,7 @@ import { getAuth } from './lib/auth.js';
 import { resolve as resolvePath } from 'node:path';
 import { writeFileSync as writePid, unlinkSync } from 'node:fs';
 import { unifiedAuth } from './lib/auth-middleware.js';
+import { writeLocalTokenFile, removeLocalTokenFile } from './lib/local-token.js';
 import { pageRoutes } from './routes/pages.js';
 
 function cleanupExpiredStore() {
@@ -233,6 +234,7 @@ export function main() {
     stopScheduler();
     for (const id of getRunningAgents()) stopAgent(id);
     try { unlinkSync(pidPath); } catch {}
+    try { removeLocalTokenFile(); } catch {}
     process.exit(0);
   };
   process.on('SIGTERM', shutdown);
@@ -241,6 +243,13 @@ export function main() {
   const port = parseInt(process.env.PORT || '3200');
 
   serve({ fetch: app.fetch, port }, (info) => {
+    // Only after the port is bound: a second server that fails to start must not
+    // overwrite the token of the one that is running.
+    try {
+      writeLocalTokenFile();
+    } catch (err: any) {
+      console.warn(`[server] Could not write the local token file, local MCP will need an API key: ${err.message}`);
+    }
     console.log(`\n  ZooGent running at http://localhost:${info.port}\n`);
   });
 }
